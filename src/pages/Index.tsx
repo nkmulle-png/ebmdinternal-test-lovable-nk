@@ -8,90 +8,106 @@ import {
   Plane,
   DoorOpen,
 } from "lucide-react";
-import { mockClients } from "@/data/mockData";
+import { mockClients, Airport } from "@/data/mockData";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { HierarchyBreadcrumb } from "@/components/HierarchyBreadcrumb";
 import { HierarchyFilter } from "@/components/HierarchyFilter";
+import { HierarchyMultiFilter } from "@/components/HierarchyMultiFilter";
 import { StatCard } from "@/components/StatCard";
 import { SelectedDataPanel } from "@/components/SelectedDataPanel";
 
 const Index = () => {
-  const [selectedPath, setSelectedPath] = useState({
-    client: null as string | null,
-    brand: null as string | null,
-    territory: null as string | null,
-    country: null as string | null,
-    city: null as string | null,
-    airport: null as string | null,
-    terminal: null as string | null,
-  });
+  // Client is single-select, rest are multi-select
+  const [selectedClient, setSelectedClient] = useState<string | null>(null);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [selectedTerritories, setSelectedTerritories] = useState<string[]>([]);
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
+  const [selectedAirports, setSelectedAirports] = useState<string[]>([]);
+  const [selectedTerminals, setSelectedTerminals] = useState<string[]>([]);
 
-  // Computed options for each level
+  // Computed options - union of all children from selected parents
   const clientOptions = useMemo(() => mockClients, []);
 
-  const selectedClient = useMemo(
-    () => mockClients.find((c) => c.id === selectedPath.client),
-    [selectedPath.client]
-  );
-
-  const brandOptions = useMemo(
-    () => selectedClient?.brands || [],
+  const client = useMemo(
+    () => mockClients.find((c) => c.id === selectedClient),
     [selectedClient]
   );
 
-  const selectedBrand = useMemo(
-    () => brandOptions.find((b) => b.id === selectedPath.brand),
-    [brandOptions, selectedPath.brand]
+  const brandOptions = useMemo(() => client?.brands || [], [client]);
+
+  const selectedBrandObjects = useMemo(
+    () => brandOptions.filter((b) => selectedBrands.includes(b.id)),
+    [brandOptions, selectedBrands]
   );
 
-  const territoryOptions = useMemo(
-    () => selectedBrand?.territories || [],
-    [selectedBrand]
+  // Territory options: union from all selected brands (or all if none selected)
+  const territoryOptions = useMemo(() => {
+    const brandsToUse =
+      selectedBrandObjects.length > 0 ? selectedBrandObjects : brandOptions;
+    const territories = brandsToUse.flatMap((b) => b.territories);
+    // Dedupe by id
+    return Array.from(new Map(territories.map((t) => [t.id, t])).values());
+  }, [selectedBrandObjects, brandOptions]);
+
+  const selectedTerritoryObjects = useMemo(
+    () => territoryOptions.filter((t) => selectedTerritories.includes(t.id)),
+    [territoryOptions, selectedTerritories]
   );
 
-  const selectedTerritory = useMemo(
-    () => territoryOptions.find((t) => t.id === selectedPath.territory),
-    [territoryOptions, selectedPath.territory]
+  // Country options: union from selected territories
+  const countryOptions = useMemo(() => {
+    const territoriesToUse =
+      selectedTerritoryObjects.length > 0
+        ? selectedTerritoryObjects
+        : territoryOptions;
+    const countries = territoriesToUse.flatMap((t) => t.countries);
+    return Array.from(new Map(countries.map((c) => [c.id, c])).values());
+  }, [selectedTerritoryObjects, territoryOptions]);
+
+  const selectedCountryObjects = useMemo(
+    () => countryOptions.filter((c) => selectedCountries.includes(c.id)),
+    [countryOptions, selectedCountries]
   );
 
-  const countryOptions = useMemo(
-    () => selectedTerritory?.countries || [],
-    [selectedTerritory]
+  // City options: union from selected countries
+  const cityOptions = useMemo(() => {
+    const countriesToUse =
+      selectedCountryObjects.length > 0
+        ? selectedCountryObjects
+        : countryOptions;
+    const cities = countriesToUse.flatMap((c) => c.cities);
+    return Array.from(new Map(cities.map((c) => [c.id, c])).values());
+  }, [selectedCountryObjects, countryOptions]);
+
+  const selectedCityObjects = useMemo(
+    () => cityOptions.filter((c) => selectedCities.includes(c.id)),
+    [cityOptions, selectedCities]
   );
 
-  const selectedCountry = useMemo(
-    () => countryOptions.find((c) => c.id === selectedPath.country),
-    [countryOptions, selectedPath.country]
+  // Airport options: union from selected cities
+  const airportOptions = useMemo(() => {
+    const citiesToUse =
+      selectedCityObjects.length > 0 ? selectedCityObjects : cityOptions;
+    const airports = citiesToUse.flatMap((c) => c.airports);
+    return Array.from(new Map(airports.map((a) => [a.id, a])).values());
+  }, [selectedCityObjects, cityOptions]);
+
+  const selectedAirportObjects = useMemo(
+    () => airportOptions.filter((a) => selectedAirports.includes(a.id)),
+    [airportOptions, selectedAirports]
   );
 
-  const cityOptions = useMemo(
-    () => selectedCountry?.cities || [],
-    [selectedCountry]
-  );
-
-  const selectedCity = useMemo(
-    () => cityOptions.find((c) => c.id === selectedPath.city),
-    [cityOptions, selectedPath.city]
-  );
-
-  const airportOptions = useMemo(
-    () => selectedCity?.airports || [],
-    [selectedCity]
-  );
-
-  const selectedAirport = useMemo(
-    () => airportOptions.find((a) => a.id === selectedPath.airport),
-    [airportOptions, selectedPath.airport]
-  );
-
-  const terminalOptions = useMemo(
-    () => selectedAirport?.terminals || [],
-    [selectedAirport]
-  );
+  // Final airports to display (selected or all available)
+  const displayedAirports: Airport[] = useMemo(() => {
+    return selectedAirportObjects.length > 0
+      ? selectedAirportObjects
+      : airportOptions;
+  }, [selectedAirportObjects, airportOptions]);
 
   // Stats calculation
   const stats = useMemo(() => {
-    if (!selectedClient) {
+    if (!client) {
       return {
         brands: 0,
         territories: 0,
@@ -102,130 +118,173 @@ const Index = () => {
       };
     }
 
-    let brands = selectedClient.brands.length;
-    let territories = 0;
-    let countries = 0;
-    let cities = 0;
-    let airports = 0;
-    let terminals = 0;
+    const brandsCount =
+      selectedBrands.length > 0 ? selectedBrands.length : brandOptions.length;
+    const territoriesCount =
+      selectedTerritories.length > 0
+        ? selectedTerritories.length
+        : territoryOptions.length;
+    const countriesCount =
+      selectedCountries.length > 0
+        ? selectedCountries.length
+        : countryOptions.length;
+    const citiesCount =
+      selectedCities.length > 0 ? selectedCities.length : cityOptions.length;
+    const airportsCount =
+      selectedAirports.length > 0
+        ? selectedAirports.length
+        : airportOptions.length;
+    const terminalsCount = displayedAirports.reduce(
+      (acc, a) => acc + a.terminals.length,
+      0
+    );
 
-    const brandsToCount = selectedBrand ? [selectedBrand] : selectedClient.brands;
-    territories = brandsToCount.reduce((acc, b) => acc + b.territories.length, 0);
-
-    const territoriesToCount = selectedTerritory
-      ? [selectedTerritory]
-      : brandsToCount.flatMap((b) => b.territories);
-    countries = territoriesToCount.reduce((acc, t) => acc + t.countries.length, 0);
-
-    const countriesToCount = selectedCountry
-      ? [selectedCountry]
-      : territoriesToCount.flatMap((t) => t.countries);
-    cities = countriesToCount.reduce((acc, c) => acc + c.cities.length, 0);
-
-    const citiesToCount = selectedCity
-      ? [selectedCity]
-      : countriesToCount.flatMap((c) => c.cities);
-    airports = citiesToCount.reduce((acc, c) => acc + c.airports.length, 0);
-
-    const airportsToCount = selectedAirport
-      ? [selectedAirport]
-      : citiesToCount.flatMap((c) => c.airports);
-    terminals = airportsToCount.reduce((acc, a) => acc + a.terminals.length, 0);
-
-    return { brands, territories, countries, cities, airports, terminals };
+    return {
+      brands: brandsCount,
+      territories: territoriesCount,
+      countries: countriesCount,
+      cities: citiesCount,
+      airports: airportsCount,
+      terminals: terminalsCount,
+    };
   }, [
-    selectedClient,
-    selectedBrand,
-    selectedTerritory,
-    selectedCountry,
-    selectedCity,
-    selectedAirport,
+    client,
+    selectedBrands,
+    selectedTerritories,
+    selectedCountries,
+    selectedCities,
+    selectedAirports,
+    brandOptions,
+    territoryOptions,
+    countryOptions,
+    cityOptions,
+    airportOptions,
+    displayedAirports,
   ]);
 
   // Handlers
-  const handleSelectChange = (
-    level: keyof typeof selectedPath,
-    value: string | null
-  ) => {
-    const levels = [
-      "client",
-      "brand",
-      "territory",
-      "country",
-      "city",
-      "airport",
-      "terminal",
-    ] as const;
-    const levelIndex = levels.indexOf(level);
+  const handleClientChange = (value: string | null) => {
+    setSelectedClient(value);
+    // Clear all downstream selections
+    setSelectedBrands([]);
+    setSelectedTerritories([]);
+    setSelectedCountries([]);
+    setSelectedCities([]);
+    setSelectedAirports([]);
+    setSelectedTerminals([]);
+  };
 
-    setSelectedPath((prev) => {
-      const newPath = { ...prev };
-      newPath[level] = value;
-      // Clear all downstream selections
-      for (let i = levelIndex + 1; i < levels.length; i++) {
-        newPath[levels[i]] = null;
-      }
-      return newPath;
-    });
+  const handleBrandsChange = (values: string[]) => {
+    setSelectedBrands(values);
+    // Clear downstream selections
+    setSelectedTerritories([]);
+    setSelectedCountries([]);
+    setSelectedCities([]);
+    setSelectedAirports([]);
+    setSelectedTerminals([]);
+  };
+
+  const handleTerritoriesChange = (values: string[]) => {
+    setSelectedTerritories(values);
+    setSelectedCountries([]);
+    setSelectedCities([]);
+    setSelectedAirports([]);
+    setSelectedTerminals([]);
+  };
+
+  const handleCountriesChange = (values: string[]) => {
+    setSelectedCountries(values);
+    setSelectedCities([]);
+    setSelectedAirports([]);
+    setSelectedTerminals([]);
+  };
+
+  const handleCitiesChange = (values: string[]) => {
+    setSelectedCities(values);
+    setSelectedAirports([]);
+    setSelectedTerminals([]);
+  };
+
+  const handleAirportsChange = (values: string[]) => {
+    setSelectedAirports(values);
+    setSelectedTerminals([]);
+  };
+
+  const handleTerminalSelect = (terminalId: string) => {
+    setSelectedTerminals((prev) =>
+      prev.includes(terminalId)
+        ? prev.filter((t) => t !== terminalId)
+        : [...prev, terminalId]
+    );
   };
 
   const handleClearFromLevel = (level: string) => {
-    const levels = [
-      "client",
-      "brand",
-      "territory",
-      "country",
-      "city",
-      "airport",
-      "terminal",
-    ] as const;
-    const levelIndex = levels.indexOf(level as any);
-
-    setSelectedPath((prev) => {
-      const newPath = { ...prev };
-      for (let i = levelIndex; i < levels.length; i++) {
-        newPath[levels[i]] = null;
-      }
-      return newPath;
-    });
+    switch (level) {
+      case "client":
+        handleClientChange(null);
+        break;
+      case "brand":
+        handleBrandsChange([]);
+        break;
+      case "territory":
+        handleTerritoriesChange([]);
+        break;
+      case "country":
+        handleCountriesChange([]);
+        break;
+      case "city":
+        handleCitiesChange([]);
+        break;
+      case "airport":
+        handleAirportsChange([]);
+        break;
+      case "terminal":
+        setSelectedTerminals([]);
+        break;
+    }
   };
 
   const breadcrumbItems = [
     {
       level: "client",
-      value: selectedPath.client,
-      label: selectedClient?.name || "",
+      values: selectedClient ? [selectedClient] : [],
+      labels: client ? [client.name] : [],
       colorClass: "level-client",
     },
     {
       level: "brand",
-      value: selectedPath.brand,
-      label: selectedBrand?.name || "",
+      values: selectedBrands,
+      labels: selectedBrandObjects.map((b) => b.name),
       colorClass: "level-brand",
+      isMulti: true,
     },
     {
       level: "territory",
-      value: selectedPath.territory,
-      label: selectedTerritory?.name || "",
+      values: selectedTerritories,
+      labels: selectedTerritoryObjects.map((t) => t.name),
       colorClass: "level-territory",
+      isMulti: true,
     },
     {
       level: "country",
-      value: selectedPath.country,
-      label: selectedCountry?.name || "",
+      values: selectedCountries,
+      labels: selectedCountryObjects.map((c) => c.name),
       colorClass: "level-country",
+      isMulti: true,
     },
     {
       level: "city",
-      value: selectedPath.city,
-      label: selectedCity?.name || "",
+      values: selectedCities,
+      labels: selectedCityObjects.map((c) => c.name),
       colorClass: "level-city",
+      isMulti: true,
     },
     {
       level: "airport",
-      value: selectedPath.airport,
-      label: selectedAirport?.name || "",
+      values: selectedAirports,
+      labels: selectedAirportObjects.map((a) => a.name),
       colorClass: "level-airport",
+      isMulti: true,
     },
   ];
 
@@ -250,7 +309,7 @@ const Index = () => {
         </div>
 
         {/* Stats Row */}
-        {selectedPath.client && (
+        {selectedClient && (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
             <StatCard
               label="Brands"
@@ -304,41 +363,46 @@ const Index = () => {
               Hierarchy Filters
             </h2>
             <div className="grid sm:grid-cols-2 gap-4">
+              {/* Client is single-select */}
               <HierarchyFilter
                 label="Client"
                 icon={Building2}
                 colorClass="level-client"
                 options={clientOptions}
-                value={selectedPath.client}
-                onChange={(v) => handleSelectChange("client", v)}
+                value={selectedClient}
+                onChange={handleClientChange}
                 placeholder="Select client"
               />
-              <HierarchyFilter
-                label="Brand"
+
+              {/* Brand onwards are multi-select */}
+              <HierarchyMultiFilter
+                label="Brands"
                 icon={Tag}
                 colorClass="level-brand"
                 options={brandOptions}
-                value={selectedPath.brand}
-                onChange={(v) => handleSelectChange("brand", v)}
-                disabled={!selectedPath.client}
+                values={selectedBrands}
+                onChange={handleBrandsChange}
+                disabled={!selectedClient}
                 placeholder={
-                  !selectedPath.client ? "Select client first" : "Select brand"
+                  !selectedClient ? "Select client first" : "Select brands"
                 }
               />
-              <HierarchyFilter
-                label="Territory"
+              <HierarchyMultiFilter
+                label="Territories"
                 icon={Globe2}
                 colorClass="level-territory"
                 options={territoryOptions}
-                value={selectedPath.territory}
-                onChange={(v) => handleSelectChange("territory", v)}
-                disabled={!selectedPath.brand}
+                values={selectedTerritories}
+                onChange={handleTerritoriesChange}
+                disabled={!selectedClient}
                 placeholder={
-                  !selectedPath.brand ? "Select brand first" : "Select territory"
+                  !selectedClient
+                    ? "Select client first"
+                    : "Select territories"
                 }
               />
-              <HierarchyFilter
-                label="Country"
+              <HierarchyMultiFilter
+                label="Countries"
                 icon={Flag}
                 colorClass="level-country"
                 options={countryOptions.map((c) => ({
@@ -346,29 +410,27 @@ const Index = () => {
                   name: c.name,
                   code: c.code,
                 }))}
-                value={selectedPath.country}
-                onChange={(v) => handleSelectChange("country", v)}
-                disabled={!selectedPath.territory}
+                values={selectedCountries}
+                onChange={handleCountriesChange}
+                disabled={!selectedClient}
                 placeholder={
-                  !selectedPath.territory
-                    ? "Select territory first"
-                    : "Select country"
+                  !selectedClient ? "Select client first" : "Select countries"
                 }
               />
-              <HierarchyFilter
-                label="City"
+              <HierarchyMultiFilter
+                label="Cities"
                 icon={MapPin}
                 colorClass="level-city"
                 options={cityOptions}
-                value={selectedPath.city}
-                onChange={(v) => handleSelectChange("city", v)}
-                disabled={!selectedPath.country}
+                values={selectedCities}
+                onChange={handleCitiesChange}
+                disabled={!selectedClient}
                 placeholder={
-                  !selectedPath.country ? "Select country first" : "Select city"
+                  !selectedClient ? "Select client first" : "Select cities"
                 }
               />
-              <HierarchyFilter
-                label="Airport"
+              <HierarchyMultiFilter
+                label="Airports"
                 icon={Plane}
                 colorClass="level-airport"
                 options={airportOptions.map((a) => ({
@@ -376,11 +438,11 @@ const Index = () => {
                   name: a.name,
                   code: a.code,
                 }))}
-                value={selectedPath.airport}
-                onChange={(v) => handleSelectChange("airport", v)}
-                disabled={!selectedPath.city}
+                values={selectedAirports}
+                onChange={handleAirportsChange}
+                disabled={!selectedClient}
                 placeholder={
-                  !selectedPath.city ? "Select city first" : "Select airport"
+                  !selectedClient ? "Select client first" : "Select airports"
                 }
               />
             </div>
@@ -389,14 +451,13 @@ const Index = () => {
           {/* Data Panel */}
           <div className="lg:col-span-1">
             <h2 className="text-lg font-semibold text-foreground mb-4">
-              Terminal Data
+              Airports & Terminals
             </h2>
             <div className="p-6 rounded-xl bg-card border card-shadow">
               <SelectedDataPanel
-                selectedPath={selectedPath}
-                terminals={terminalOptions}
-                airportName={selectedAirport?.name}
-                airportCode={selectedAirport?.code}
+                airports={displayedAirports}
+                selectedTerminals={selectedTerminals}
+                onTerminalSelect={handleTerminalSelect}
               />
             </div>
           </div>
