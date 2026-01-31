@@ -1,11 +1,13 @@
 import { ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
 interface BreadcrumbItem {
   level: string;
-  value: string | null;
-  label: string;
+  values: string[];
+  labels: string[];
   colorClass: string;
+  isMulti?: boolean;
 }
 
 interface HierarchyBreadcrumbProps {
@@ -14,7 +16,7 @@ interface HierarchyBreadcrumbProps {
 }
 
 export function HierarchyBreadcrumb({ items, onClear }: HierarchyBreadcrumbProps) {
-  const activeItems = items.filter((item) => item.value !== null);
+  const activeItems = items.filter((item) => item.values.length > 0);
 
   if (activeItems.length === 0) {
     return (
@@ -43,7 +45,15 @@ export function HierarchyBreadcrumb({ items, onClear }: HierarchyBreadcrumbProps
             <span className="text-xs text-muted-foreground uppercase tracking-wide">
               {item.level}:
             </span>
-            <span>{item.label}</span>
+            {item.labels.length === 1 ? (
+              <span>{item.labels[0]}</span>
+            ) : item.labels.length <= 2 ? (
+              <span>{item.labels.join(", ")}</span>
+            ) : (
+              <Badge variant="secondary" className="text-xs py-0">
+                {item.labels.length} selected
+              </Badge>
+            )}
             <button
               onClick={() => onClear(item.level)}
               className="ml-1 p-0.5 rounded-full hover:bg-primary/20 transition-colors"
