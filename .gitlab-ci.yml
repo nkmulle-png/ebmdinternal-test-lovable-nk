@@ -1,0 +1,12 @@
+include:
+  - project: 'WebMD/webmdinternal/gitlab-ci-templates'
+    ref: main
+    file:
+      - '/webmdinternal/build.yml'
+      - '/webmdinternal/devint.yml'
+      - '/webmdinternal/qa.yml'
+
+stages:
+  - build
+  - devint
+  - qa
